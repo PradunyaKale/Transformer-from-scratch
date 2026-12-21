@@ -36,3 +36,33 @@ class CausalSelfAttention(nn.Module):
             self.query(embeddings), self.key(embeddings), self.value(embeddings)
         )
         return attended
+
+
+class CausalMultiHeadAttention(nn.Module):
+    """Apply causal attention in parallel heads and project their merged outputs."""
+
+    def __init__(self, model_dim: int, num_heads: int) -> None:
+        super().__init__()
+        if model_dim < 1 or num_heads < 1:
+            raise ValueError("Model dimension and number of heads must be positive.")
+        if model_dim % num_heads != 0:
+            raise ValueError("Model dimension must be divisible by the number of heads.")
+
+        self.num_heads = num_heads
+        self.head_dim = model_dim // num_heads
+        self.qkv = nn.Linear(model_dim, 3 * model_dim)
+        self.output_projection = nn.Linear(model_dim, model_dim)
+
+    def forward(self, embeddings: torch.Tensor) -> torch.Tensor:
+        """Map [batch, time, model_dim] to the same shape."""
+        batch_size, sequence_length, model_dim = embeddings.shape
+
+        projections = self.qkv(embeddings).reshape(
+            batch_size, sequence_length, 3, self.num_heads, self.head_dim
+        )
+        # Separate Q, K, and V into [batch, heads, time, head_dim] tensors.
+        query, key, value = projections.permute(2, 0, 3, 1, 4).unbind(dim=0)
+        attended, _ = causal_scaled_dot_product_attention(query, key, value)
+
+        merged = attended.transpose(1, 2).reshape(batch_size, sequence_length, model_dim)
+        return self.output_projection(merged)
