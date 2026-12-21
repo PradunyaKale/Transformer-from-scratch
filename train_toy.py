@@ -45,6 +45,15 @@ def main() -> None:
     if not (final_loss < min(initial_loss, 0.01) and correct == targets.numel()):
         raise RuntimeError("Expected loss below 0.01 and every toy-batch prediction to be correct.")
 
+    prompt = "ab"
+    expected_continuation = "cabcabcabcab"
+    prompt_ids = torch.tensor([tokenizer.encode(prompt)], dtype=torch.long)
+    generated_ids = model.generate(prompt_ids, max_new_tokens=len(expected_continuation))
+    generated = tokenizer.decode(generated_ids[0].tolist())
+    print(f"Generation from {prompt!r}: {generated!r}")
+    if generated != prompt + expected_continuation:
+        raise RuntimeError(f"Expected generation to produce {prompt + expected_continuation!r}.")
+
 
 if __name__ == "__main__":
     main()
