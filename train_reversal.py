@@ -30,18 +30,12 @@ def count_exact_matches(
     model: EncoderDecoderTransformer, batch: ReversalBatch, bos_id: int, eos_id: int
 ) -> int:
     """Count complete greedy reversals, including an EOS at the correct position."""
-    encoded_source, source_mask = model.encode(batch.source_ids)
-    prefix = batch.source_ids.new_full((len(batch.source_ids), 1), bos_id)
-    finished = prefix.eq(eos_id)
-    # A reversal can emit one character per source position, followed by EOS.
-    for _ in range(batch.source_ids.size(1) + 1):
-        logits = model.decode(prefix, encoded_source, source_mask)
-        next_ids = logits[:, -1].argmax(dim=-1, keepdim=True)
-        next_ids = next_ids.masked_fill(finished, model.pad_id)
-        prefix = torch.cat((prefix, next_ids), dim=1)
-        finished = finished | next_ids.eq(eos_id)
-
-    return prefix[:, 1:].eq(batch.target_ids).all(dim=1).sum().item()
+    target_length = batch.target_ids.size(1)
+    generated = model.generate(
+        batch.source_ids, bos_id=bos_id, eos_id=eos_id, max_new_tokens=target_length
+    )[:, 1:]
+    generated = F.pad(generated, (0, target_length - generated.size(1)), value=model.pad_id)
+    return generated.eq(batch.target_ids).all(dim=1).sum().item()
 
 
 def main() -> None:

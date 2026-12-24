@@ -24,6 +24,7 @@ class EncoderDecoderTransformer(nn.Module):
             raise ValueError("The shared padding ID must be valid in both vocabularies.")
 
         self.pad_id = pad_id
+        self.max_sequence_length = max_sequence_length
         self.source_embedding = TokenPositionEmbedding(
             source_vocab_size, model_dim, max_sequence_length
         )
@@ -68,3 +69,26 @@ class EncoderDecoderTransformer(nn.Module):
         """Return raw logits of shape [batch, target_length, target_vocab_size]."""
         encoded_source, source_padding_mask = self.encode(source_ids)
         return self.decode(decoder_input_ids, encoded_source, source_padding_mask)
+
+    @torch.no_grad()
+    def generate(
+        self, source_ids: torch.Tensor, *, bos_id: int, eos_id: int, max_new_tokens: int
+    ) -> torch.Tensor:
+        """Generate greedily, returning BOS, generated tokens, and any padding after EOS."""
+        if source_ids.ndim != 2 or min(source_ids.shape) < 1:
+            raise ValueError("Expected a nonempty source batch with shape [batch, time].")
+        if not 0 <= max_new_tokens <= self.max_sequence_length:
+            raise ValueError("Maximum new tokens must be within the model's context length.")
+
+        encoded_source, source_padding_mask = self.encode(source_ids)
+        prefix = source_ids.new_full((source_ids.size(0), 1), bos_id)
+        finished = torch.zeros_like(prefix, dtype=torch.bool)
+        for _ in range(max_new_tokens):
+            logits = self.decode(prefix, encoded_source, source_padding_mask)
+            next_ids = logits[:, -1].argmax(dim=-1, keepdim=True)
+            next_ids = next_ids.masked_fill(finished, self.pad_id)
+            prefix = torch.cat((prefix, next_ids), dim=1)
+            finished = finished | next_ids.eq(eos_id)
+            if finished.all():
+                break
+        return prefix
