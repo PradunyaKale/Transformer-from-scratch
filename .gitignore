@@ -1,4 +1,22 @@
-.venv/
+# Local Python environments and caches
+/.venv/
+/venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local data, model outputs, and raw screenshots
 /artifacts/
+/data/local/
+/ss/
+*.pt
+*.pth
+*.ckpt
+
+# Local configuration and credentials
+/.env
+/.env.*
+!/.env.example
+/.streamlit/secrets.toml
