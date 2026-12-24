@@ -1,6 +1,6 @@
 # Transformer from Scratch
 
-A small decoder-only Transformer that learns to predict the next character. The model implements causal multi-head attention and sinusoidal positional encoding in PyTorch. It uses two decoder blocks, four attention heads, and a 32-character context.
+Two small Transformers built in PyTorch with multi-head attention and sinusoidal positional encoding. The decoder-only model learns to continue text one character at a time. The encoder–decoder model learns to reverse an input string.
 
 ## Setup
 
@@ -13,7 +13,11 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu -r requirements.txt
 ```
 
-## Verify the toy model
+## Decoder-only Transformer
+
+This model uses two decoder blocks, four attention heads, and a 32-character context.
+
+### Verify the toy model
 
 ```powershell
 .\.venv\Scripts\python.exe train_toy.py
@@ -21,7 +25,7 @@ python -m venv .venv
 
 The script trains on one fixed batch from `abcabc...`. It checks that all 12 next-character predictions are correct and that the prompt `ab` generates `abcabcabcabcab` in full, including the prompt.
 
-## Download the corpus
+### Download the corpus
 
 Download [Tiny Shakespeare](https://github.com/karpathy/char-rnn/tree/master/data/tinyshakespeare) to the local `artifacts` directory. You can also pass your own UTF-8 text file to the training script.
 
@@ -30,7 +34,7 @@ New-Item -ItemType Directory -Force artifacts | Out-Null
 Invoke-WebRequest -Uri "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt" -OutFile "artifacts/tinyshakespeare.txt"
 ```
 
-## Train and evaluate
+### Train and evaluate
 
 ```powershell
 .\.venv\Scripts\python.exe train_corpus.py artifacts/tinyshakespeare.txt --steps 500 --output artifacts/transformer.pt
@@ -46,10 +50,32 @@ Reference results for a 500-step CPU run on Tiny Shakespeare:
 | Best validation loss | 2.0590 |
 | Held-out test loss | 2.1213 |
 
-## Generate text
+### Generate text
 
 ```powershell
 .\.venv\Scripts\python.exe generate_text.py artifacts/transformer.pt "To be" --tokens 40
 ```
 
 The script loads the checkpoint and appends 40 characters to the prompt, choosing the highest-scoring character at each step. The model uses the most recent 32 characters as context. The checkpoint and downloaded corpus stay in the Git-ignored `artifacts` directory.
+
+## Encoder–decoder Transformer
+
+This model uses two encoder blocks and two decoder blocks. The decoder uses cross-attention to read the encoded source. The reversal script generates its own dataset of strings of 2–6 characters from `a`, `b`, and `c`, so it needs only the shared setup above.
+
+### Train and evaluate on sequence reversal
+
+```powershell
+.\.venv\Scripts\python.exe train_reversal.py --steps 1200 --output artifacts/reversal_transformer.pt
+```
+
+The script first checks whether the model can overfit one fixed batch of eight examples. It then trains a fresh model with AdamW and cross-entropy, ignoring padded target tokens in the loss. The split contains 869 unique training sequences and 220 held-out sequences.
+
+Evaluation runs automatically at the end of training. Each prediction starts from `<bos>` and generates one token at a time from the source and its own previous predictions. An exact match requires the full reversed string and `<eos>` at the correct position. The reference CPU run scored **8/8** on the fixed batch after 100 steps and **220/220** on the held-out set after 1,200 steps. The script saves the trained model and tokenizer vocabulary to `artifacts/reversal_transformer.pt`.
+
+### Generate from the saved checkpoint
+
+```powershell
+.\.venv\Scripts\python.exe generate_reversal.py ccacbb --checkpoint artifacts/reversal_transformer.pt --show-tokens
+```
+
+For the held-out input `ccacbb`, the reference checkpoint prints `<bos>bbcacc<eos>`. Omit `--show-tokens` to print just `bbcacc`. The generator encodes the source once and stops at `<eos>` or the token limit. Use `--max-new-tokens` to set that limit explicitly, counting `<eos>` as one token.
